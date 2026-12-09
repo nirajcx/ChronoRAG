@@ -221,3 +221,34 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+.env.*
+!.env.example
+node_modules/
+.next/
+*.tsbuildinfo
+.DS_Store
+.cache/
+models-cache/
+*.safetensors
+*.gguf
+*.dump
+*.sqlite*
+data/*/*
+!data/*/.gitkeep
+.vscode/*
+!.vscode/extensions.json
+!apps/frontend/src/lib/
+!infrastructure/rabbitmq/
+.idea/
+.huggingface/
+huggingface-cache/
+.pnpm-store/
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.sql.gz
+*.pgdump
+*.db
+*.tmp

@@ -1,0 +1,27 @@
+name: Foundation checks
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: {version: "0.12.23"}
+      - run: uv sync --locked --all-packages
+      - run: python3 scripts/local_env.py
+      - run: docker compose --profile '*' config -q
+      - run: .venv/bin/ruff check . && .venv/bin/ruff format --check .
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: .venv/bin/pyright && .venv/bin/pytest -q
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run: {working-directory: apps/frontend}
+    env: {NEXT_TELEMETRY_DISABLED: "1"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm lint && pnpm run typecheck && pnpm test && pnpm build

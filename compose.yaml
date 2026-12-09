@@ -1,0 +1,268 @@
+name: chronorag
+x-service: &service
+  restart: unless-stopped
+  networks: [local]
+x-check: &check
+  interval: 10s
+  timeout: 4s
+  retries: 12
+  start_period: 10s
+x-app-env: &app-env
+  POSTGRES_HOST: postgres
+  REDIS_HOST: redis
+  RABBITMQ_HOST: rabbitmq
+  QDRANT_URL: http://qdrant:6333
+  MINIO_ENDPOINT: minio:9000
+  OLLAMA_URL: http://host.docker.internal:11434
+  API_URL: http://backend:8000
+x-core: &core
+  postgres: {condition: service_healthy}
+  redis: {condition: service_healthy}
+  qdrant: {condition: service_healthy}
+  rabbitmq: {condition: service_healthy}
+  bucket: {condition: service_completed_successfully}
+services:
+  postgres:
+    <<: *service
+    image: postgres:17-alpine
+    mem_limit: ${PG_MEMORY:-512m}
+    environment:
+      POSTGRES_USER: ${LOCAL_USER:?}
+      POSTGRES_PASSWORD: ${LOCAL_PASSWORD:?}
+      POSTGRES_DB: ${DATABASE_NAME:-chronorag}
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5432}:5432"]
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      <<: *check
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+  redis:
+    <<: *service
+    image: redis:7.4-alpine
+    mem_limit: ${REDIS_MEMORY:-256m}
+    environment:
+      USERNAME: ${LOCAL_USER:?}
+      REDISCLI_AUTH: ${LOCAL_PASSWORD:?}
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        hash=$$(printf %s "$$REDISCLI_AUTH" | sha256sum | cut -d' ' -f1)
+        printf 'user default off\nuser %s on #%s ~* &* +@all\n' "$$USERNAME" "$$hash" >/tmp/users.acl
+        exec redis-server --aclfile /tmp/users.acl --appendonly yes
+    ports: ["127.0.0.1:${REDIS_PORT:-6379}:6379"]
+    volumes: [redis:/data]
+    healthcheck:
+      <<: *check
+      test: [CMD-SHELL, 'redis-cli --user "$$USERNAME" ping | grep -qx PONG']
+  rabbitmq:
+    <<: *service
+    image: rabbitmq:4-management
+    mem_limit: ${RABBIT_MEMORY:-512m}
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${LOCAL_USER:?}
+      RABBITMQ_DEFAULT_PASS: ${LOCAL_PASSWORD:?}
+    ports: ["127.0.0.1:${RABBITMQ_PORT:-5672}:5672", "127.0.0.1:15672:15672"]
+    volumes: [rabbit:/var/lib/rabbitmq]
+    healthcheck:
+      <<: *check
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+  qdrant:
+    <<: *service
+    image: qdrant/qdrant:v1.16.3
+    mem_limit: ${QDRANT_MEMORY:-512m}
+    environment: {QDRANT__TELEMETRY_DISABLED: "true"}
+    ports: ["127.0.0.1:6333:6333", "127.0.0.1:6334:6334"]
+    volumes: [vectors:/qdrant/storage]
+    healthcheck:
+      <<: *check
+      test: [CMD, bash, -ec, "exec 3<>/dev/tcp/localhost/6333; printf 'GET /readyz HTTP/1.0\r\n\r\n' >&3; head -1 <&3 | grep -q ' 200 '"]
+  minio:
+    <<: *service
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    mem_limit: ${MINIO_MEMORY:-512m}
+    environment: &storage
+      MINIO_ROOT_USER: ${LOCAL_USER:?}
+      MINIO_ROOT_PASSWORD: ${LOCAL_PASSWORD:?}
+    command: server /data --console-address ":9001"
+    ports: ["127.0.0.1:${MINIO_PORT:-9000}:9000", "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"]
+    volumes: [objects:/data]
+    healthcheck:
+      <<: *check
+      test: [CMD, mc, ready, local]
+  bucket:
+    networks: [local]
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    depends_on: {minio: {condition: service_healthy}}
+    environment:
+      <<: *storage
+      DOCUMENTS_BUCKET: ${DOCUMENTS_BUCKET:-documents}
+    entrypoint: [sh, -ec]
+    command: ['mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && mc mb --ignore-existing "local/$$DOCUMENTS_BUCKET" && mc mb --ignore-existing local/langfuse']
+  backend:
+    <<: *service
+    profiles: [app]
+    build: {context: ., dockerfile: apps/backend/Dockerfile}
+    env_file: .env
+    environment: *app-env
+    depends_on: *core
+    ports: ["127.0.0.1:8000:8000"]
+    mem_limit: ${API_MEMORY:-512m}
+    healthcheck:
+      <<: *check
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live')"]
+  frontend:
+    <<: *service
+    profiles: [app]
+    build: {context: apps/frontend, args: {NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8000}"}}
+    depends_on: {backend: {condition: service_healthy}}
+    ports: ["127.0.0.1:3000:3000"]
+    mem_limit: ${WEB_MEMORY:-512m}
+  mcp:
+    <<: *service
+    profiles: [app]
+    build: {context: ., dockerfile: services/mcp/Dockerfile}
+    env_file: .env
+    environment: {<<: *app-env, MCP_HOST: 0.0.0.0}
+    depends_on: {backend: {condition: service_healthy}}
+    ports: ["127.0.0.1:8001:8001"]
+    mem_limit: ${MCP_MEMORY:-512m}
+  worker:
+    <<: *service
+    profiles: [workers]
+    build: {context: ., dockerfile: services/workers/Dockerfile}
+    env_file: .env
+    environment: *app-env
+    depends_on: {rabbitmq: {condition: service_healthy}, redis: {condition: service_healthy}}
+    mem_limit: ${WORKER_MEMORY:-512m}
+  neo4j:
+    <<: *service
+    profiles: [graph]
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: neo4j/${LOCAL_PASSWORD}
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    volumes: [graph:/data]
+    ports: ["127.0.0.1:7474:7474","127.0.0.1:7687:7687"]
+    mem_limit: ${GRAPH_MEMORY:-1536m}
+    healthcheck:
+      <<: *check
+      test: [CMD-SHELL, 'cypher-shell -u neo4j -p "$${NEO4J_AUTH#*/}" "RETURN 1" >/dev/null']
+  agent:
+    <<: *service
+    profiles: [agents]
+    build: {context: ., dockerfile: apps/backend/Dockerfile}
+    command: [uvicorn, chronorag_adk.agent:app, --host, 0.0.0.0, --port, "8003"]
+    env_file: .env
+    environment: *app-env
+    ports: ["127.0.0.1:8003:8003"]
+    mem_limit: ${AGENT_MEMORY:-384m}
+  graph-user:
+    profiles: [graph]
+    networks: [local]
+    image: python:3.12-alpine
+    depends_on: {neo4j: {condition: service_healthy}}
+    environment: {LOCAL_USER: "${LOCAL_USER}", LOCAL_PASSWORD: "${LOCAL_PASSWORD}"}
+    volumes: ["./infrastructure/docker/init_graph_user.py:/init_graph_user.py:ro"]
+    command: [python, /init_graph_user.py]
+  prometheus:
+    <<: *service
+    profiles: [observability]
+    image: prom/prometheus:v3.7.3
+    volumes: [metrics:/prometheus, "./infrastructure/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+    mem_limit: ${PROM_MEMORY:-512m}
+  grafana:
+    <<: *service
+    profiles: [observability]
+    image: grafana/grafana:12.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${LOCAL_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${LOCAL_PASSWORD}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes: [grafana:/var/lib/grafana, "./infrastructure/monitoring/grafana:/etc/grafana/provisioning/datasources:ro"]
+    ports: ["127.0.0.1:3001:3000"]
+    mem_limit: ${GRAFANA_MEMORY:-384m}
+  clickhouse:
+    <<: *service
+    profiles: [observability]
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_USER: ${LOCAL_USER}
+      CLICKHOUSE_PASSWORD: ${LOCAL_PASSWORD}
+    volumes: [traces:/var/lib/clickhouse]
+    mem_limit: ${CLICKHOUSE_MEMORY:-2g}
+    healthcheck:
+      <<: *check
+      test: [CMD, wget, -qO-, http://localhost:8123/ping]
+  trace-db:
+    <<: *service
+    profiles: [observability]
+    image: postgres:17-alpine
+    environment: {POSTGRES_USER: "${LOCAL_USER}", POSTGRES_PASSWORD: "${LOCAL_PASSWORD}", POSTGRES_DB: langfuse}
+    volumes: [trace-pg:/var/lib/postgresql/data]
+    mem_limit: ${TRACE_PG_MEMORY:-384m}
+    healthcheck:
+      <<: *check
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d langfuse']
+  langfuse:
+    <<: *service
+    profiles: [observability]
+    image: langfuse/langfuse:3
+    depends_on: &trace-deps
+      trace-db: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      bucket: {condition: service_completed_successfully}
+    environment: &trace-env
+      DATABASE_URL: ${LANGFUSE_DATABASE_URL:-}
+      LANGFUSE_INIT_ORG_ID: chronorag
+      LANGFUSE_INIT_ORG_NAME: ChronoRAG
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_EMAIL:-admin@chronorag.local}
+      LANGFUSE_INIT_USER_NAME: ${LOCAL_USER}
+      LANGFUSE_INIT_USER_PASSWORD: ${LOCAL_PASSWORD}
+      NEXTAUTH_URL: http://localhost:3002
+      NEXTAUTH_SECRET: ${LANGFUSE_SECRET}
+      SALT: ${LANGFUSE_SALT}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY}
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_USER: ${LOCAL_USER}
+      CLICKHOUSE_PASSWORD: ${LOCAL_PASSWORD}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_USERNAME: ${LOCAL_USER}
+      REDIS_AUTH: ${LOCAL_PASSWORD}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${LOCAL_USER}
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LOCAL_PASSWORD}
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      TELEMETRY_ENABLED: "false"
+    ports: ["127.0.0.1:3002:3000"]
+    mem_limit: ${LANGFUSE_MEMORY:-1536m}
+  langfuse-worker:
+    <<: *service
+    profiles: [observability]
+    image: langfuse/langfuse-worker:3
+    depends_on: *trace-deps
+    environment: *trace-env
+    mem_limit: ${TRACE_WORKER_MEMORY:-1g}
+networks:
+  local: {driver: bridge}
+volumes:
+  pg: {}
+  redis: {}
+  rabbit: {}
+  vectors: {}
+  objects: {}
+  graph: {}
+  metrics: {}
+  grafana: {}
+  traces: {}
+  trace-pg: {}
