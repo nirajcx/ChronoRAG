@@ -1,6 +1,6 @@
 # Development
 
-Run commands at the repository root. Use Python 3.12 and the root uv workspace. Use pnpm inside apps/frontend. Install the optional commit hooks with `.venv/bin/pre-commit install`. All host-facing services bind to loopback.
+Run commands at the repository root. Use Python 3.12 and the root uv workspace. Use pnpm inside frontend. Install the optional commit hooks with `.venv/bin/pre-commit install`. All host-facing services bind to loopback.
 
 | Component | Native or published ports | Purpose |
 |---|---|---|
@@ -34,10 +34,10 @@ Stop the corresponding native processes before launching an app profile on their
 
 ## Models and workers
 
-On this Mac, run `docker start ollama` and use its published HTTP port. A separately installed native runtime can serve the same API with `ollama serve`. Use one server on port 11434. Containers reach the host at `host.docker.internal`. The provider uses a 4096-token context, one concurrent inference request per process and a configurable keep-alive. Requesting a model loads it on demand. Run `scripts/pull_models.sh core` for chat and embeddings, or `scripts/pull_models.sh all` for the full Ollama set. Rerankers use a separate native model service boundary. Start its registry with `.venv/bin/uvicorn chronorag_models.main:app --port 8002`.
+On this Mac, run `docker start ollama` and use its published HTTP port. A separately installed native runtime can serve the same API with `ollama serve`. Use one server on port 11434. Containers reach the host at `host.docker.internal`. The provider uses a 4096-token context, one concurrent inference request per process and a configurable keep-alive. Requesting a model loads it on demand. Run `scripts/pull_models.sh core` for chat and embeddings, or `scripts/pull_models.sh all` for the full Ollama set. Rerankers use a separate native model service boundary. Start its registry with `.venv/bin/uvicorn app.model_registry:app --port 8002`.
 
 RabbitMQ uses a durable direct exchange named `chronorag`. Its routing keys match the queues default, ingestion, ocr, embeddings and reports. Celery routes names matching `chronorag.<queue>.*` to the matching queue. A worker reserves one message per execution slot, acknowledges after execution and stores JSON results in Redis for one hour. Retryable connection failures use exponential backoff and TASK_RETRIES. Future tasks must tolerate redelivery. The native solo worker runs one task at a time. Docker workers use the prefork pool, which supports configured concurrency and soft/hard time limits.
 
 ## Change workflow
 
-Update uv.lock with `uv lock` after Python manifest changes. Update pnpm-lock.yaml with `pnpm --dir apps/frontend install`. Run `make format`, `make check` and the frontend build before review. Alembic currently has an empty revision history. Run `make migrate` against local PostgreSQL. The first domain migration belongs to Phase 2.
+Update uv.lock with `uv lock` after Python manifest changes. Update pnpm-lock.yaml with `pnpm --dir frontend install`. Run `make format`, `make check` and the frontend build before review. Alembic currently has an empty revision history. Run `make migrate` against local PostgreSQL. The first domain migration belongs to Phase 2.

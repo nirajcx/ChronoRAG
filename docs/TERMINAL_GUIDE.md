@@ -29,10 +29,10 @@ To type the commands behind these three Make targets yourself, use this sequence
 ```sh
 python3 scripts/local_env.py
 uv sync --locked --all-packages
-pnpm --dir apps/frontend install --frozen-lockfile
+pnpm --dir frontend install --frozen-lockfile
 docker compose up -d --wait postgres redis rabbitmq qdrant minio
 docker compose run --rm --no-deps bucket
-.venv/bin/alembic -c apps/backend/alembic.ini upgrade head
+.venv/bin/alembic -c backend/alembic.ini upgrade head
 ```
 
 ## Terminals 2–5 · Start the four application processes
@@ -41,10 +41,10 @@ Run each row in its own terminal at the repository root. A foreground command ke
 
 | Terminal | Shortcut | Equivalent manual command | What to look for |
 |---|---|---|---|
-| 2 · Backend | `make backend` | `.venv/bin/uvicorn app.main:app --host 127.0.0.1 --reload --reload-dir apps/backend` | Startup completes on port 8000. Visit /docs for Swagger or /redoc for the API reference. |
-| 3 · Dashboard | `make frontend` | `NEXT_TELEMETRY_DISABLED=1 pnpm --dir apps/frontend run dev` | Next prints its local URL. Open http://localhost:3000/dashboard and allow the first compilation to finish. |
+| 2 · Backend | `make backend` | `.venv/bin/uvicorn app.main:app --host 127.0.0.1 --reload --reload-dir backend` | Startup completes on port 8000. Visit /docs for Swagger or /redoc for the API reference. |
+| 3 · Dashboard | `make frontend` | `NEXT_TELEMETRY_DISABLED=1 pnpm --dir frontend run dev` | Next prints its local URL. Open http://localhost:3000/dashboard and allow the first compilation to finish. |
 | 4 · Tools | `make mcp` | `.venv/bin/python -m chronorag_mcp.server` | A Streamable HTTP MCP client can connect to http://127.0.0.1:8001/mcp. Use the verifier below to send a protocol request. |
-| 5 · Worker | `make worker` | `.venv/bin/celery -A chronorag_workers.celery_app:app worker -l INFO --pool=solo` | Worker logs list queues and report ready. Leave it running to consume the verification task. |
+| 5 · Worker | `make worker` | `.venv/bin/celery -A app.worker:app worker -l INFO --pool=solo` | Worker logs list queues and report ready. Leave it running to consume the verification task. |
 
 ## Terminal 1 · Check what is actually working
 
@@ -113,7 +113,7 @@ lsof -nP -iTCP:3000 -iTCP:8000 -iTCP:8001 -sTCP:LISTEN
 
 ## Optional processes and diagnosis
 
-The native model registry runs with `.venv/bin/uvicorn chronorag_models.main:app --port 8002`. Visit /registry for configured reranker identifiers. The agent scaffold runs with `.venv/bin/uvicorn chronorag_adk.agent:app --port 8003`. Its /health/live response includes an empty workflow list. Neither is part of the six dashboard probes. See the [profile table](DEVELOPMENT.md#resource-planning) for containerized applications, graph and observability commands and memory budgets.
+The native model registry runs with `.venv/bin/uvicorn app.model_registry:app --port 8002`. Visit /registry for configured reranker identifiers. The agent scaffold runs with `.venv/bin/uvicorn app.agent:app --port 8003`. Its /health/live response includes an empty workflow list. Neither is part of the six dashboard probes. See the [profile table](DEVELOPMENT.md#resource-planning) for containerized applications, graph and observability commands and memory budgets.
 
 | Symptom | First check | Interpretation |
 |---|---|---|

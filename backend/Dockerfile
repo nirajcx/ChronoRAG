@@ -1,0 +1,10 @@
+FROM python:3.12-slim
+COPY --from=ghcr.io/astral-sh/uv:0.12.23 /uv /usr/local/bin/uv
+WORKDIR /workspace
+COPY pyproject.toml uv.lock .python-version ./
+COPY backend backend
+COPY mcp mcp
+RUN uv sync --all-packages --locked --no-dev && useradd --create-home chronorag
+ENV PATH="/workspace/.venv/bin:${PATH}"
+USER chronorag
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0"]

@@ -3,8 +3,8 @@
 import asyncio
 
 import httpx
+from app.worker import ping_task
 from chronorag_mcp.config import Config
-from chronorag_workers.celery_app import ping_task
 from fastmcp import Client
 
 

@@ -238,8 +238,7 @@ data/*/*
 !data/*/.gitkeep
 .vscode/*
 !.vscode/extensions.json
-!apps/frontend/src/lib/
-!infrastructure/rabbitmq/
+!frontend/src/lib/
 .idea/
 .huggingface/
 huggingface-cache/

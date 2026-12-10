@@ -21,7 +21,7 @@ make mcp
 make worker
 ```
 
-Open the [dashboard](http://localhost:3000/dashboard) or [API documentation](http://localhost:8000/docs). Run `make health` for readiness and `.venv/bin/python scripts/verify_stack.py` for an end-to-end broker, API and MCP check. Run `make check` for offline code checks and `NEXT_TELEMETRY_DISABLED=1 pnpm --dir apps/frontend run build` for the production build.
+Open the [dashboard](http://localhost:3000/dashboard) or [API documentation](http://localhost:8000/docs). Run `make health` for readiness and `.venv/bin/python scripts/verify_stack.py` for an end-to-end broker, API and MCP check. Run `make check` for offline code checks and `NEXT_TELEMETRY_DISABLED=1 pnpm --dir frontend run build` for the production build.
 
 ## Configuration and recovery
 

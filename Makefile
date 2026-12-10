@@ -1,6 +1,6 @@
 export NEXT_TELEMETRY_DISABLED := 1
 PY := .venv/bin
-WEB := pnpm --dir apps/frontend
+WEB := pnpm --dir frontend
 .PHONY: setup infra-up infra-down infra-logs backend frontend mcp worker models health migrate test lint format typecheck check clean
 setup:
 	./scripts/bootstrap.sh
@@ -12,19 +12,19 @@ infra-down:
 infra-logs:
 	docker compose logs -f
 backend:
-	$(PY)/uvicorn app.main:app --host 127.0.0.1 --reload --reload-dir apps/backend
+	$(PY)/uvicorn app.main:app --host 127.0.0.1 --reload --reload-dir backend
 frontend:
 	$(WEB) run dev
 mcp:
 	$(PY)/python -m chronorag_mcp.server
 worker:
-	$(PY)/celery -A chronorag_workers.celery_app:app worker -l INFO --pool=solo
+	$(PY)/celery -A app.worker:app worker -l INFO --pool=solo
 models:
 	./scripts/pull_models.sh core
 health:
 	./scripts/healthcheck.sh
 migrate:
-	$(PY)/alembic -c apps/backend/alembic.ini upgrade head
+	$(PY)/alembic -c backend/alembic.ini upgrade head
 test:
 	$(PY)/pytest -q
 	$(WEB) run test
