@@ -25,6 +25,7 @@ health:
 	./scripts/healthcheck.sh
 migrate:
 	$(PY)/alembic -c backend/alembic.ini upgrade head
+	$(PY)/python -m app.auth
 test:
 	$(PY)/pytest -q
 	$(WEB) run test

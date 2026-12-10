@@ -5,12 +5,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from miniopy_async.api import Minio
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.v1.router import api, health
 from app.core.config import settings
-from app.core.exceptions import unexpected
+from app.core.exceptions import install_handlers
 from app.core.logging import configure
+from app.core.responses import ERROR_RESPONSES
 from app.middleware.request_id import request_id
 from app.ollama import Ollama
 from app.services.connectivity import Services
@@ -33,7 +34,12 @@ def create_app() -> FastAPI:
         )
         async with httpx.AsyncClient(timeout=4, trust_env=False) as http, storage:
             application.state.services = Services(
-                config, engine, redis, storage, http, Ollama(config, http)
+                config,
+                async_sessionmaker(engine, expire_on_commit=False),
+                redis,
+                storage,
+                http,
+                Ollama(config, http),
             )
             try:
                 yield
@@ -41,15 +47,20 @@ def create_app() -> FastAPI:
                 await redis.aclose()
                 await engine.dispose()
 
-    app = FastAPI(title="ChronoRAG", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="ChronoRAG", version="0.1.0", lifespan=lifespan, responses=ERROR_RESPONSES
+    )
+    install_handlers(app)
+    app.middleware("http")(request_id)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.cors_origins,
-        allow_methods=["GET"],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["*"],
+        expose_headers=["X-Request-ID"],
     )
-    app.middleware("http")(request_id)
-    app.add_exception_handler(Exception, unexpected)
+
     app.include_router(health)
     app.include_router(api)
     return app

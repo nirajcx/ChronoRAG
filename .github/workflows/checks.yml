@@ -13,7 +13,8 @@ jobs:
       - run: .venv/bin/ruff check . && .venv/bin/ruff format --check .
       - uses: actions/setup-node@v4
         with: {node-version: 24}
-      - run: .venv/bin/pyright && .venv/bin/pytest -q
+      - run: docker compose up -d --wait postgres && make migrate
+      - run: .venv/bin/pyright && CHRONORAG_DB_TESTS=1 .venv/bin/pytest -q
   frontend:
     runs-on: ubuntu-latest
     defaults:

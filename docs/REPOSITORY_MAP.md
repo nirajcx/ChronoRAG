@@ -20,6 +20,7 @@ ChronoRAG has three application directories. Start a terminal at the repository 
 
 | Path inside backend/ | Role |
 |---|---|
+| app/auth.py, app/students.py, app/tables.py | Authenticate accounts, scope student queries and define the relational tables. |
 | app/main.py | Creates FastAPI, manages client lifetimes and registers routers, middleware, logging and exception handling. |
 | app/core/config.py | Reads the root environment, validates settings, builds database and broker URLs and caches the configuration per process. |
 | app/core/logging.py, app/core/exceptions.py, app/middleware/request_id.py | Format structured logs, handle unexpected errors and attach request IDs. |
@@ -27,7 +28,7 @@ ChronoRAG has three application directories. Start a terminal at the repository 
 | app/ollama.py | Implements model listing, chat, streaming, structured output, tool definitions and embedding through the configured Ollama HTTP endpoint. A semaphore limits concurrent inference. |
 | app/worker.py | Defines the Celery application, queues, routing, time limits and ping task. A producer sends the task to RabbitMQ, a worker consumes it and Redis stores the result. |
 | app/agent.py, app/model_registry.py | Optional HTTP processes. The first reports agent liveness and the second exposes configured reranker names. |
-| alembic.ini, alembic/env.py, alembic/script.py.mako, alembic/versions/ | Configure and run migrations, define the revision template and store revisions. Phase 1 has an empty migration history. |
+| alembic.ini, alembic/env.py, alembic/script.py.mako, alembic/versions/ | Configure and run migrations, define the revision template and store revisions. Revision 0001 creates users, sessions and student records. |
 | infra/ | init_graph_user.py provisions the optional graph account. prometheus.yml and grafana/local.yml configure the optional monitoring stack. |
 | tests/ | test_api.py covers HTTP behavior. test_ollama.py checks how model requests are constructed and responses parsed. |
 | pyproject.toml, Dockerfile | Define the Python distribution and build the backend container image. Compose reuses that Dockerfile for the worker and optional agent with different startup commands. |
@@ -37,6 +38,7 @@ ChronoRAG has three application directories. Start a terminal at the repository 
 | Path inside frontend/ | Role |
 |---|---|
 | src/app/layout.tsx, src/app/page.tsx, src/app/globals.css | Define the shared page shell, redirect the home page and style the responsive layout. |
+| src/app/login/page.tsx, src/app/students/page.tsx, src/services/workspace.ts | Sign in, manage owned student records and send credentialed requests. |
 | src/app/dashboard/page.tsx, src/app/[feature]/page.tsx | Show live connectivity and planned feature pages. src/lib/navigation.ts defines feature slugs and labels. |
 | src/components/shell.tsx, src/components/ui/button.tsx, src/lib/utils.ts | Provide navigation, the query provider, reusable button and styling helpers. |
 | src/services/status.ts, src/stores/theme.ts | Validate API responses and persist the light/dark choice. |

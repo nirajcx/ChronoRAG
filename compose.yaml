@@ -106,6 +106,7 @@ services:
     build: {context: ., dockerfile: backend/Dockerfile}
     env_file: .env
     environment: *app-env
+    command: [sh, -ec, "alembic -c backend/alembic.ini upgrade head && python -m app.auth && exec uvicorn app.main:app --host 0.0.0.0"]
     depends_on: *core
     ports: ["127.0.0.1:8000:8000"]
     mem_limit: ${API_MEMORY:-512m}

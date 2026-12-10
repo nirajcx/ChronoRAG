@@ -2,12 +2,13 @@ import asyncio
 
 from alembic import context
 from app.core.config import settings
+from app.tables import metadata
 from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 
 def migrate(connection: Connection):
-    context.configure(connection=connection)
+    context.configure(connection=connection, target_metadata=metadata)
     with context.begin_transaction():
         context.run_migrations()
 

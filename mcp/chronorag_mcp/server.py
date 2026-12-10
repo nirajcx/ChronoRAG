@@ -21,7 +21,7 @@ async def get_system_status() -> list[dict]:
     async with httpx.AsyncClient(timeout=6, trust_env=False) as client:
         response = await client.get(config.api_url + "/api/v1/system/status")
         response.raise_for_status()
-        return response.json()
+        return response.json()["data"]
 
 
 if __name__ == "__main__":

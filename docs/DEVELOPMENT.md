@@ -40,4 +40,18 @@ RabbitMQ uses a durable direct exchange named `chronorag`. Its routing keys matc
 
 ## Change workflow
 
-Update uv.lock with `uv lock` after Python manifest changes. Update pnpm-lock.yaml with `pnpm --dir frontend install`. Run `make format`, `make check` and the frontend build before review. Alembic currently has an empty revision history. Run `make migrate` against local PostgreSQL. The first domain migration belongs to Phase 2.
+Update uv.lock with `uv lock` after Python manifest changes. Update pnpm-lock.yaml with `pnpm --dir frontend install`. Run `make format`, `make check` and the frontend build before review. Run `make migrate` to apply revisions and provision the local admin account idempotently.
+
+## Accounts and student records
+
+The app initializes the first account from LOCAL_USER and LOCAL_PASSWORD in the private root .env. Existing accounts retain their password hashes on repeated setup. Argon2id generates the salt and encodes it with each new password hash. Existing PBKDF2 hashes upgrade on successful login. The backend creates one async SQLAlchemy session factory at startup. Each request opens and closes its own database session. A successful login sets a 12-hour HTTP-only, SameSite=Strict cookie and stores its digest in PostgreSQL. Logout revokes it. HTTPS connections receive a Secure cookie. For local HTTP development use localhost consistently.
+
+The authenticated Students page requires a name and accepts student number, institution and program. The API scopes every operation to the signed-in user, including admin. Operational health, status, model discovery and MCP retain their existing local interfaces. Run `CHRONORAG_DB_TESTS=1 make test` against a migrated PostgreSQL database to verify expiry, revocation, two-account isolation and persistence across app instances.
+
+## HTTP response contract
+
+The backend, agent and model-registry JSON endpoints return `{"ok":true,"data":...}` on success. Student creation returns 201. Student deletion and logout return 200 with null data. Clients written for the earlier v1 response shape must unwrap data and update their 204 checks.
+
+Failures preserve HTTP status and return `{"ok":false,"error":{"code":"validation_error","message":"Check your request fields.","fields":[{"field":"body.name","message":"Field required"}]},"request_id":"..."}`. The request ID matches the X-Request-ID header. Validation errors include field paths and omit submitted values. A failed readiness check also includes its probe results under data. The OpenAPI document describes the payloads. MCP protocol messages and external service APIs keep their own formats.
+
+Backend contract models live in backend/app/core/responses.py. Frontend types live in frontend/src/types/api.ts. Browser code calls the shared request function in frontend/src/services/api.ts, which unwraps successful responses and converts server, network, timeout and invalid-response failures into ApiError.

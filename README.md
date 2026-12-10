@@ -1,6 +1,6 @@
 # ChronoRAG
 
-ChronoRAG is a local workspace for academic and professional documents. Phase 1 provides a service dashboard, versioned API, model provider, MCP tools and a background worker. Document ingestion and student accounts begin in later phases.
+ChronoRAG is a local workspace for academic and professional documents. Phase 1 provides a service dashboard, versioned API, model provider, MCP tools and a background worker. Phase 2 adds session-based login and a private student directory. Run `make migrate`, then sign in at /login with the local account initialized from .env. Open Students to add, view, edit or delete records. Document uploads are planned for Phase 3.
 
 ## Start on macOS
 

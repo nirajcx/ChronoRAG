@@ -20,9 +20,11 @@ async def main():
             response = await http.get(path)
             print(path, response.status_code, response.json(), flush=True)
             response.raise_for_status()
+            assert response.json()["ok"] is True and "data" in response.json()
         models = await http.get("/api/v1/models")
         print("/api/v1/models", models.status_code, models.json())
         assert models.status_code in (200, 503)
+        assert models.json()["ok"] == (models.status_code == 200)
     async with Client(f"http://{config.mcp_host}:{config.mcp_port}{config.mcp_path}") as client:
         print("MCP tools", [tool.name for tool in await client.list_tools()])
         assert (await client.call_tool("ping", {})).data == "pong"

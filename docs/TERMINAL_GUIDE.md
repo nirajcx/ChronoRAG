@@ -22,7 +22,7 @@ docker compose ps -a
 
 The verified Docker context is `desktop-linux`. The existing container is named `ollama` and the named volume `ollama` is mounted at `/root/.ollama`. Starting that container reuses its installed models. The host can reach it at `http://localhost:11434`. Docker currently publishes that port on all host interfaces. ChronoRAG publishes its own infrastructure ports on loopback. Ollama runs independently of the project's Compose file.
 
-`make setup` is useful on a fresh checkout or after a lockfile changes. It preserves your existing private environment and synchronizes dependencies. On ordinary restarts you can skip setup. `make infra-up` starts PostgreSQL, Redis, RabbitMQ, Qdrant and Silo, waits for their health checks, then runs an initializer to create the object buckets if needed. The bucket initializer is a short-lived job. `make migrate` applies pending Alembic migrations. Phase 1 has an empty revision history.
+`make setup` is useful on a fresh checkout or after a lockfile changes. It preserves your existing private environment and synchronizes dependencies. On ordinary restarts you can skip setup. `make infra-up` starts PostgreSQL, Redis, RabbitMQ, Qdrant and Silo, waits for their health checks, then runs an initializer to create the object buckets if needed. The bucket initializer is a short-lived job. `make migrate` applies pending Alembic migrations. It also initializes the configured admin account. Repeating it preserves existing accounts and student records.
 
 To type the commands behind these three Make targets yourself, use this sequence instead.
 
@@ -33,6 +33,7 @@ pnpm --dir frontend install --frozen-lockfile
 docker compose up -d --wait postgres redis rabbitmq qdrant minio
 docker compose run --rm --no-deps bucket
 .venv/bin/alembic -c backend/alembic.ini upgrade head
+.venv/bin/python -m app.auth
 ```
 
 ## Terminals 2–5 · Start the four application processes
@@ -61,7 +62,7 @@ The verifier performs HTTP requests, discovers the MCP tools, calculates 3 out o
 
 | Console or service | Address on this Mac | Use |
 |---|---|---|
-| Dashboard | http://localhost:3000/dashboard | Six connectivity results. Application authentication is planned for Phase 2. |
+| Dashboard | http://localhost:3000/dashboard | Sign in with your local account to see service status and manage your students. |
 | RabbitMQ Management | http://localhost:15672 | Sign in with the local credentials and inspect connections, queues and consumers. |
 | Silo / MinIO console | http://localhost:9001 | Inspect the documents and langfuse buckets. |
 | S3-compatible API | http://localhost:19000 | Send signed S3 requests. The service listens on 9000 inside Docker. |

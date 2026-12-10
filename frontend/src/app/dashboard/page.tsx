@@ -1,5 +1,7 @@
 "use client";
+import { errorMessage } from "@/services/api";
 import { useQuery } from "@tanstack/react-query";
+import { cn } from "@/lib/utils";
 import { RefreshCw } from "lucide-react";
 import { fetchStatus } from "@/services/status";
 import { Button } from "@/components/ui/button";
@@ -20,37 +22,51 @@ export default function Dashboard() {
   });
   return (
     <>
-      <header>
+      <header className="flex items-center justify-between gap-4">
         <div>
-          <p className="eyebrow">Workspace</p>
-          <h1>System overview</h1>
+          <p className="mb-[5px] text-[13px] text-muted">Workspace</p>
+          <h1 className="text-[clamp(32px,4vw,54px)] leading-[1.1] font-semibold tracking-[-0.055em]">
+            System overview
+          </h1>
         </div>
         <Button disabled={q.isFetching} onClick={() => q.refetch()}>
           <RefreshCw size={16} /> Refresh
         </Button>
       </header>
-      <section>
-        <h2>Service status</h2>
+      <section className="mt-8 rounded-[14px] border border-line bg-panel p-[clamp(18px,3vw,36px)]">
+        <h2 className="text-[22px] font-semibold tracking-[-0.035em]">
+          Service status
+        </h2>
         {q.isError ? (
-          <p role="alert">
-            Could not retrieve service status. {q.error.message}
+          <p className="mt-1 text-sm text-alert" role="alert">
+            Could not retrieve service status. {errorMessage(q.error)}
           </p>
         ) : q.data ? (
           <>
-            <p>
+            <p className="mt-[5px] text-sm text-muted">
               {q.data.filter((s) => s.available).length} of {q.data.length}{" "}
               services connected
             </p>
-            <ul>
+            <ul className="mt-5">
               {q.data.map((s) => (
-                <li key={s.name}>
+                <li
+                  className="flex items-center justify-between gap-3 border-t border-line py-[15px]"
+                  key={s.name}
+                >
                   <div>
                     <strong>{s.name}</strong>
-                    <small>
+                    <small className="block text-[13px] text-muted">
                       {roles[s.name]} · {s.required ? "Required" : "Optional"}
                     </small>
                   </div>
-                  <span className={s.available ? "up" : "down"}>
+                  <span
+                    className={cn(
+                      "rounded-full px-[11px] py-1 text-[13px]",
+                      s.available
+                        ? "bg-[#ddf1e1] text-[#205936]"
+                        : "bg-[#fff0d9] text-[#76460e]",
+                    )}
+                  >
                     {s.available ? "Available" : "Unavailable"}
                   </span>
                 </li>

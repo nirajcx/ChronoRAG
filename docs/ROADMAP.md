@@ -1,7 +1,7 @@
 # Roadmap
 
 1. Foundation and infrastructure. Ship local service boundaries, live probes and reproducible development environments.
-2. Authentication and student data management. Add identity, authorization, tenant ownership and the first domain migrations.
+2. Authentication and student data management. Implemented local login, revocable sessions, owner-scoped student CRUD and the first domain migration.
 3. Document upload and object storage. Validate uploads, persist metadata and track object lifecycle.
 4. OCR and structured extraction. Run native parsers, recognize scanned pages and validate extracted fields.
 5. Chunking, embeddings and basic RAG. Index document passages and retrieve relevant context.

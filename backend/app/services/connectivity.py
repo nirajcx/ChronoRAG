@@ -8,7 +8,7 @@ from miniopy_async.api import Minio
 from pydantic import BaseModel
 from redis.asyncio import Redis
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.ollama import Ollama
@@ -23,15 +23,15 @@ class ServiceStatus(BaseModel):
 @dataclass
 class Services:
     config: Settings
-    engine: AsyncEngine
+    session_factory: async_sessionmaker[AsyncSession]
     redis: Redis
     storage: Minio
     http: httpx.AsyncClient
     ollama: Ollama
 
     async def postgres(self):
-        async with self.engine.connect() as conn:
-            await conn.execute(text("SELECT 1"))
+        async with self.session_factory() as db:
+            await db.execute(text("SELECT 1"))
 
     async def rabbit(self):
         conn = await aio_pika.connect(self.config.broker_url)
